@@ -27,3 +27,7 @@ def main():
     out = Path(args.output) if args.output else Path(args.input).with_suffix(".typ")
     out.write_text(result.output + "\n", encoding="utf-8")
     print(f"Written {out}")
+
+
+if __name__ == "__main__":
+    main()
