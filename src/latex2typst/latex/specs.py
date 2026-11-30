@@ -7,6 +7,8 @@ A command that is not listed takes no arguments, which is how TeX itself
 behaves: ``\\foo{x}`` is ``\\foo`` followed by the group ``{x}``.
 """
 
+from pylatexenc.macrospec import EnvironmentSpec, LatexContextDb, MacroSpec
+
 COMMANDS: dict[str, str] = {
     "section": "*[{",
     "subsection": "*[{",
@@ -18,9 +20,20 @@ ENVIRONMENTS: dict[str, str] = {
 }
 
 
-def command_spec(name: str) -> str:
-    return COMMANDS.get(name, "")
+def latex_context() -> LatexContextDb:
+    """The pylatexenc context built from the tables above.
 
-
-def environment_spec(name: str) -> str:
-    return ENVIRONMENTS.get(name, "")
+    It deliberately has no "specials": ``~``, ``--`` and the like stay plain
+    characters, as they were before pylatexenc was used.
+    """
+    db = LatexContextDb()
+    db.add_context_category(
+        "latex2typst",
+        macros=[MacroSpec(name, spec) for name, spec in COMMANDS.items()],
+        environments=[
+            EnvironmentSpec(name, spec) for name, spec in ENVIRONMENTS.items()
+        ],
+    )
+    db.set_unknown_macro_spec(MacroSpec(""))
+    db.set_unknown_environment_spec(EnvironmentSpec(""))
+    return db

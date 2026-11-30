@@ -45,14 +45,67 @@ def test_parse_unknown_command_takes_no_arguments():
 def test_parse_splits_preamble_and_body():
     doc = parse("\\documentclass{article}\n\\begin{document}\nHi\n\\end{document}")
     assert doc.preamble[0] == latex.Command("documentclass")
-    assert doc.body == [latex.Text("\n"), latex.Text("Hi"), latex.Text("\n")]
+    assert doc.body == [latex.Text("\nHi\n")]
 
 
-def test_parse_missing_brace_reports_position():
+def test_parse_missing_brace_points_at_what_was_left_open():
     with pytest.raises(LatexSyntaxError) as exc:
         parse("text \\section{Intro")
-    assert exc.value.message == "missing '}'"
-    assert exc.value.span.start == 13
+    assert "expecting '}'" in exc.value.message
+    assert exc.value.span.start == 5  # the \section whose argument is unclosed
+
+
+def test_parse_mismatched_end_points_at_end():
+    with pytest.raises(LatexSyntaxError) as exc:
+        parse(r"\begin{a}x\end{b}")
+    assert exc.value.span.start == 10
+
+
+def test_parse_blank_line_is_par_break():
+    assert parse("A\n  \nB").body == [
+        latex.Text("A"),
+        latex.ParBreak(),
+        latex.Text("B"),
+    ]
+
+
+def test_parse_comment_eats_line_end_and_indentation():
+    doc = parse("A %c\n   B")
+    assert doc.body == [latex.Text("A "), latex.Comment("c"), latex.Text("B")]
+    assert doc.body[1].span.end == 4
+
+
+@pytest.mark.parametrize("source", ["A %c\n\nB", "A %c\n  \n  B"])
+def test_parse_blank_line_after_comment_is_par_break(source):
+    assert parse(source).body == [
+        latex.Text("A "),
+        latex.Comment("c"),
+        latex.ParBreak(),
+        latex.Text("B"),
+    ]
+
+
+def test_parse_command_span_excludes_skipped_spaces():
+    (cmd, text) = parse(r"\foo  bar").body
+    assert (cmd, text) == (latex.Command("foo"), latex.Text("bar"))
+    assert (cmd.span.start, cmd.span.end) == (0, 4)
+
+
+def test_parse_single_token_argument():
+    (cmd,) = parse(r"\section\foo").body
+    assert cmd.required == [latex.Arg("required", [latex.Command("foo")])]
+
+
+def test_parse_math_keeps_delimiters():
+    assert parse(r"$x$ \(y\)").body == [
+        latex.Text("$"),
+        latex.Text("x"),
+        latex.Text("$"),
+        latex.Text(" "),
+        latex.Command("("),
+        latex.Text("y"),
+        latex.Command(")"),
+    ]
 
 
 # -- 2. To IR ------------------------------------------------------------------
