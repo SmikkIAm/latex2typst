@@ -1,3 +1,3 @@
-from latex2typst.converter import convert
+from latex2typst.pipeline import convert, transpile
 
-__all__ = ["convert"]
+__all__ = ["convert", "transpile"]
