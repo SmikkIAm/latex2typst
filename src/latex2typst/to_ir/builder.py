@@ -7,38 +7,18 @@ without a handler becomes ``Unsupported`` plus a warning.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from latex2typst import ir
-from latex2typst.diagnostics import Diagnostics, Span
+from latex2typst.diagnostics import Diagnostics
 from latex2typst.latex import ast as latex
-from latex2typst.to_ir import sections
+from latex2typst.to_ir import sections, text
 
 type Handler = Callable[[latex.Command, IRBuilder], None]
 
 COMMANDS: dict[str, Handler] = {
     **sections.COMMANDS,
 }
-
-_WS = re.compile(r"(\s+)")
-
-
-def split_text(value: str, span: Span | None = None) -> list[ir.Inline]:
-    """Split a run of characters into words and spaces.
-
-    As in LaTeX, a line end is just a space (``SoftBreak``) and runs of
-    whitespace collapse into one.
-    """
-    result: list[ir.Inline] = []
-    for part in _WS.split(value):
-        if not part:
-            continue
-        if part.isspace():
-            result.append(ir.SoftBreak() if "\n" in part else ir.Space())
-        else:
-            result.append(ir.Text(part, span=span))
-    return result
 
 
 def latex_to_ir(doc: latex.Document, source: str, diags: Diagnostics) -> ir.Document:
@@ -56,7 +36,7 @@ class IRBuilder:
         self.source = source
         self.diags = diags
         self.blocks: list[ir.Block] = []
-        self._inlines: list[ir.Inline] = []
+        self._paragraph = text.ParagraphBuilder()
 
     # -- walking -------------------------------------------------------------
 
@@ -67,7 +47,7 @@ class IRBuilder:
     def node(self, node: latex.Node) -> None:
         match node:
             case latex.Text(value=value):
-                for inline in split_text(value, node.span):
+                for inline in text.split_text(value, node.span):
                     self.add_inline(inline)
             case latex.ParBreak():
                 self.flush()
@@ -87,18 +67,7 @@ class IRBuilder:
         sub = IRBuilder(self.source, self.diags)
         sub.walk(nodes)
         sub.flush()
-        result: list[ir.Inline] = []
-        for block in sub.blocks:
-            if result:
-                result.append(ir.Space())
-            match block:
-                case ir.Paragraph(content=content):
-                    result.extend(content)
-                case ir.Unsupported():
-                    result.append(block)
-                case _:
-                    self.diags.warning("block content is not allowed here", block.span)
-        return result
+        return text.blocks_to_inlines(sub.blocks, self.diags)
 
     def unsupported(self, node: latex.Command | latex.Environment) -> None:
         self.diags.warning(f"{_describe(node)} is not supported yet", node.span)
@@ -112,19 +81,7 @@ class IRBuilder:
     # -- output --------------------------------------------------------------
 
     def add_inline(self, inline: ir.Inline) -> None:
-        last = self._inlines[-1] if self._inlines else None
-        match inline:
-            case ir.Space() | ir.SoftBreak():
-                if last is None:
-                    return  # no leading whitespace in a paragraph
-                if isinstance(last, (ir.Space, ir.SoftBreak)):
-                    if isinstance(inline, ir.SoftBreak):
-                        self._inlines[-1] = inline
-                    return
-            case ir.Text() if isinstance(last, ir.Text):
-                self._inlines[-1] = ir.Text(last.value + inline.value, span=last.span)
-                return
-        self._inlines.append(inline)
+        self._paragraph.add(inline)
 
     def add_block(self, block: ir.Block) -> None:
         self.flush()
@@ -132,11 +89,8 @@ class IRBuilder:
 
     def flush(self) -> None:
         """End the current paragraph, if any."""
-        while self._inlines and isinstance(self._inlines[-1], (ir.Space, ir.SoftBreak)):
-            self._inlines.pop()
-        if self._inlines:
-            self.blocks.append(ir.Paragraph(self._inlines))
-            self._inlines = []
+        if paragraph := self._paragraph.take():
+            self.blocks.append(paragraph)
 
 
 def _describe(node: latex.Command | latex.Environment) -> str:
