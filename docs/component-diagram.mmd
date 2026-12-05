@@ -1,0 +1,166 @@
+---
+config:
+  layout: elk
+  elk:
+    considerModelOrder: PREFER_NODES
+    nodePlacementStrategy: LINEAR_SEGMENTS
+    forceNodeModelOrder: false
+---
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "Inter, Segoe UI, Helvetica, Arial",
+    "fontSize": "14px",
+    "darkMode": true,
+    "background": "#161616",
+    "lineColor": "#a3a3a3",
+    "textColor": "#e5e5e5",
+    "primaryTextColor": "#e5e5e5",
+    "clusterBkg": "#161616",
+    "clusterBorder": "#525252",
+    "edgeLabelBackground": "transparent"
+  },
+  "themeCSS": ".labelBkg, .edgeLabel, .edgeLabel p, .edgeLabel rect { background-color: transparent !important; fill: transparent !important; }",
+  "flowchart": {
+    "curve": "basis",
+    "nodeSpacing": 60,
+    "rankSpacing": 80,
+    "padding": 18,
+    "htmlLabels": true
+  }
+}}%%
+flowchart TB
+    user["<b>User</b><br/><small>shell: latex2typst in.tex -o out.typ<br/>Python: convert(source)</small>"]
+    texFile[("<b>.tex file</b><br/><small>LaTeX source, UTF-8</small>")]
+
+    subgraph entry["<b>cli / pipeline</b>"]
+        direction LR
+        cli["<b>cli.main</b><br/><small>argparse: input, -o / --output<br/>reads .tex, writes .typ<br/>(default: input name + .typ)<br/>prints diagnostics to stderr<br/>LatexSyntaxError: error, exit 1</small>"]
+        transpile["<b>pipeline.transpile</b><br/><small>one Diagnostics per run<br/>runs the stages in order<br/>convert(source): output only</small>"]
+        result["<i>«record»</i><br/><b>Result</b><br/><small>output, diagnostics</small>"]
+    end
+
+    subgraph latex["<b>latex</b> · stage 1: parse"]
+        direction TB
+        parser["<b>parse(source, file)</b><br/><small>pylatexenc LatexWalker, strict<br/>parse error → LatexSyntaxError,<br/>at end of file: points at<br/>the construct left open</small>"]
+        specs["<b>specs</b><br/><small>argument signatures<br/>section: *[{ &nbsp; document: none<br/>unlisted command: no arguments<br/>latex_context(): LatexContextDb</small>"]
+        converter["<b>_Converter</b><br/><small>pylatexenc nodes → LaTeX AST<br/>blank line → ParBreak<br/>split at \begin{document}<br/>math kept as delimiters + text</small>"]
+        latexAst["<i>«record»</i><br/><b>LaTeX AST</b><br/><small>Document(preamble, body)<br/>Command(name, star, args), Environment<br/>Arg, Group, Text, ParBreak, Comment<br/>what was typed</small>"]
+        mathParser["<b>math parser</b> (WiP)<br/><small>recursive descent over math tokens<br/>scripts, \frac, \sqrt, \left … \right<br/>align / matrix rows at &amp; and \\</small>"]
+    end
+
+    pylatexenc["<b>pylatexenc</b><br/><small>library: commands, arguments,<br/>groups, environments,<br/>comments, math regions</small>"]
+
+    subgraph toIr["<b>to_ir</b> · stage 2: meaning"]
+        direction TB
+        latexToIr["<b>latex_to_ir</b><br/><small>preamble commands: ignored + warning<br/>walks the body with IRBuilder</small>"]
+        builder["<b>IRBuilder</b><br/><small>Text → words, Space, SoftBreak<br/>ParBreak ends the paragraph<br/>Command → handler from COMMANDS<br/>no handler: Unsupported + warning</small>"]
+        handler{{"<i>«interface»</i><br/><b>Handler</b><br/><small>COMMANDS: name → handler<br/>handler(cmd, builder)</small>"}}
+        irSections["<b>sections</b><br/><small>section 1, subsection 2, subsubsection 3<br/>→ Heading(level, numbered = no star)<br/>[short title] dropped</small>"]
+        irPlanned["<b>styles, lists, tables, math, refs</b> (WiP)<br/><small>one handler module per feature</small>"]
+    end
+
+    subgraph irPkg["<b>ir</b> (shared)"]
+        direction TB
+        irNodes["<i>«record»</i><br/><b>IR</b><br/><small>Document(blocks)<br/>blocks: Heading(level, numbered),<br/>Paragraph, Unsupported<br/>inlines: Text, Space, SoftBreak, Unsupported<br/>what it means: no LaTeX, no Typst</small>"]
+    end
+
+    subgraph validatePkg["<b>validate</b> · stage 2b: whole-document checks"]
+        direction TB
+        validator["<b>validate(ir, diags)</b> (WiP)<br/><small>runs on the finished IR<br/>\ref without \label, duplicate labels,<br/>heading levels that jump<br/>warnings only, IR unchanged</small>"]
+    end
+
+    subgraph toTypst["<b>to_typst</b> · stage 3: syntax choices"]
+        direction TB
+        irToTypst["<b>ir_to_typst</b><br/><small>dispatch on the IR node type<br/>numbering rule once, at the top<br/>after a heading: newline,<br/>otherwise: blank line</small>"]
+        tySections["<b>sections</b><br/><small>any numbered heading:<br/>#set heading(numbering: #quot;1#quot;)<br/>Heading → = Title<br/>starred → #heading(numbering: none)[…]</small>"]
+        tyText["<b>text</b><br/><small>Text, Space, SoftBreak → Typst nodes<br/>single line: line ends → spaces<br/>Unsupported → /* unsupported: … */</small>"]
+        tyPlanned["<b>styles, lists, tables, math, refs</b> (WiP)<br/><small>one module per feature</small>"]
+    end
+
+    subgraph typstPkg["<b>typst</b> · stage 4: print"]
+        direction TB
+        typstAst["<i>«record»</i><br/><b>Typst tree</b><br/><small>markup: Heading, Text, Space,<br/>Parbreak, Comment<br/>code: SetRule, FuncCall, Arg,<br/>Str, Int, NoneLit</small>"]
+        printer["<b>Printer</b><br/><small>print_typst(tree): str<br/>tracks line start<br/>heading body, [content]:<br/>start like a new line</small>"]
+        escape["<b>escape</b><br/><small>all escaping lives here<br/>markup chars: # $ * _ @ [ ] …<br/>at line start: = - + / and 1.<br/>string literals, block comments</small>"]
+    end
+
+    subgraph diag["<b>diagnostics</b> (shared)"]
+        direction TB
+        diagnostics["<b>Diagnostics</b><br/><small>info / warning / error<br/>from every stage<br/>Span(file, start, end)<br/>on every node of all three trees</small>"]
+        formatter["<b>format_diagnostic</b><br/><small>offset → line, column<br/>file:line:col: severity: message</small>"]
+    end
+
+    typFile[("<b>.typ file</b><br/><small>readable Typst</small>")]
+    typstCompiler["<b>Typst compiler</b><br/><small>planned: compile tests<br/>via typst-py</small>"]
+
+    %% The order in which nodes, subgraphs and edges are declared is tuned to
+    %% keep arrow crossings down (the layout uses it to break ties), so keep it
+    %% when editing. Edge direction sets the layering: the input at the top,
+    %% the output at the bottom. linkStyle indices count the edges above in
+    %% order (0-based): keep them in sync when adding/removing/reordering edges.
+    texFile -->|"source text"| cli
+    user <-->|"latex2typst in.tex<br/>warnings, errors on stderr"| cli
+    cli <-->|"source, file<br/>Result"| transpile
+    transpile -.- result
+    transpile <-->|"1 · parse(source, file)<br/>LaTeX AST"| parser
+    parser <-->|"latex_context()<br/>LatexContextDb"| specs
+    parser <-->|"source, context<br/>pylatexenc nodes / parse error"| pylatexenc
+    parser -->|"pylatexenc nodes"| converter
+    converter -.- latexAst
+    converter -->|"math tokens"| mathParser
+    latexAst -->|"LaTeX AST"| latexToIr
+    transpile <-->|"2 · latex_to_ir(ast, source, diags)<br/>IR"| latexToIr
+    latexToIr -->|"body nodes"| builder
+    builder <-->|"Command, builder<br/>add_block / add_inline"| handler
+    handler -.- irSections
+    handler -.- irPlanned
+    builder -->|"Heading, Paragraph,<br/>Unsupported"| irNodes
+    transpile <-->|"2b · validate(ir, diags)"| validator
+    irNodes -->|"IR"| validator
+    transpile <-->|"3 · ir_to_typst(ir, diags)<br/>Typst tree"| irToTypst
+    irNodes -->|"IR blocks"| irToTypst
+    irToTypst <-->|"Heading<br/>Typst nodes"| tySections
+    irToTypst <-->|"Paragraph, Unsupported<br/>Typst nodes"| tyText
+    tySections <-->|"title, single line<br/>Typst inlines"| tyText
+    irToTypst <-->|"Styled, List, Table, Math, …"| tyPlanned
+    tySections -->|"SetRule, Heading, FuncCall"| typstAst
+    tyText -->|"Text, Space, Comment"| typstAst
+    transpile <-->|"4 · print_typst(tree)<br/>text"| printer
+    typstAst -->|"Typst tree"| printer
+    printer <-->|"text, line start<br/>escaped text"| escape
+    latexToIr -->|"preamble ignored"| diagnostics
+    builder -->|"warning(message, span)"| diagnostics
+    validator -->|"warning(message, span)"| diagnostics
+    diagnostics -->|"items"| formatter
+    cli <-->|"Diagnostic, source<br/>file:line:col: …"| formatter
+    cli -->|"output + newline"| typFile
+    typFile -.->|"compile tests"| typstCompiler
+    %% Invisible: keeps the output file at the bottom, next to the printer.
+    %% Keep these last so they do not shift the linkStyle indices below.
+    %% The second keeps stage 2b between stages 2 and 3.
+    printer ~~~ typFile
+    validator ~~~ irToTypst
+    %% Red = converting \section{Intro} into = Intro.
+    linkStyle 0,2,4,5,6,7,10,11,12,13,14,16,19,20,21,23,25,27,28,29,35 stroke:#ef4444,stroke-width:2px
+    %% Grey = planned (WiP).
+    linkStyle 9,15,17,18,24,32,36 stroke:#525252,stroke-width:1px,color:#8a8a8a
+
+    classDef external   fill:#161616,stroke:#d4d4d4,stroke-width:2px,color:#f5f5f5
+    classDef datastore  fill:#3f3f3f,stroke:#d4d4d4,stroke-width:1.5px,color:#f5f5f5
+    classDef component  fill:#262626,stroke:#737373,stroke-width:1px,color:#e5e5e5
+    classDef iface      fill:#262626,stroke:#d4d4d4,stroke-width:1.5px,stroke-dasharray:5 3,color:#f5f5f5
+    classDef muted      fill:#1d1d1d,stroke:#484848,stroke-width:1px,color:#8a8a8a
+    class user,pylatexenc external
+    class texFile,typFile datastore
+    class cli,transpile,result,parser,specs,converter,latexAst,latexToIr,builder,irSections,irNodes,irToTypst,tySections,tyText,typstAst,printer,escape,diagnostics,formatter component
+    class mathParser,validator,irPlanned,tyPlanned,typstCompiler muted
+    class handler iface
+    style entry     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style latex     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style toIr      fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style irPkg     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style validatePkg fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style toTypst   fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style typstPkg  fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
+    style diag      fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
