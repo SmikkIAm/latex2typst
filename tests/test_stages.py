@@ -3,11 +3,12 @@
 import pytest
 
 from latex2typst import ir
-from latex2typst.diagnostics import Diagnostics
+from latex2typst.diagnostics import Diagnostics, Span
 from latex2typst.latex import LatexSyntaxError, parse
 from latex2typst.latex import ast as latex
 from latex2typst.to_ir import builder as ir_builder
 from latex2typst.to_ir import latex_to_ir
+from latex2typst.to_ir import text as ir_text
 from latex2typst.to_typst import ir_to_typst
 from latex2typst.typst import ast as typst
 from latex2typst.typst import print_typst
@@ -190,6 +191,128 @@ def test_to_ir_blocks_leave_parent_paragraph_open():
     builder.add_inline(ir.Text("B"))
 
     assert builder.finish() == [ir.Paragraph([ir.Text("A B")])]
+
+
+def test_to_ir_text_spans_cover_words_and_spaces():
+    source = "ab  cd"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    assert [(node.span.start, node.span.end) for node in paragraph.content] == [
+        (0, 2),
+        (2, 4),
+        (4, 6),
+    ]
+
+
+def test_to_ir_line_end_has_its_own_span():
+    source = "ab\ncd"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    assert isinstance(paragraph.content[1], ir.SoftBreak)
+    assert paragraph.content[1].span == Span("<input>", 2, 3)
+
+
+def test_to_ir_text_spans_stay_none_without_source_span():
+    assert [node.span for node in ir_text.split_text("ab cd")] == [None, None, None]
+
+
+def test_to_ir_merged_text_span_covers_comment_gap():
+    source = "a%x\nb"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    (inline,) = paragraph.content
+    assert inline == ir.Text("ab")
+    assert inline.span == Span("<input>", 0, len(source))
+
+
+def test_to_ir_softbreak_runs_cover_all_collapsed_whitespace():
+    source = "a{}\n{}\nb"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    assert isinstance(paragraph.content[1], ir.SoftBreak)
+    assert paragraph.content[1].span == Span("<input>", 3, 7)
+
+
+@pytest.mark.parametrize("spanned_first", [True, False])
+def test_to_ir_merged_text_keeps_available_span(spanned_first):
+    span = Span("<input>", 0, 1)
+    builder = ir_builder.IRBuilder(ir_builder.BuildContext("", Diagnostics()))
+
+    builder.add_inline(ir.Text("a", span=span if spanned_first else None))
+    builder.add_inline(ir.Text("b", span=None if spanned_first else span))
+
+    (paragraph,) = builder.finish()
+    assert paragraph.content[0].span == span
+
+
+def test_to_ir_paragraph_span_covers_first_word_through_last():
+    source = "ab cd"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    assert paragraph.span == Span("<input>", 0, len(source))
+
+
+def test_to_ir_synthetic_space_between_blocks_has_no_span():
+    blocks = [
+        ir.Paragraph([ir.Text("A", span=Span("<input>", 0, 1))]),
+        ir.Paragraph([ir.Text("B", span=Span("<input>", 2, 3))]),
+    ]
+
+    inlines = ir_text.blocks_to_inlines(blocks, Diagnostics())
+
+    assert inlines[1] == ir.Space()
+    assert inlines[1].span is None
+
+
+def test_ir_walk_yields_every_node_in_tree():
+    title = ir.Text("Title")
+    heading = ir.Heading(1, True, [title])
+    body = ir.Text("Body")
+    space = ir.Space()
+    unsupported = ir.Unsupported("?", "unknown")
+    paragraph = ir.Paragraph([body, space, unsupported])
+    document = ir.Document([heading, paragraph])
+
+    expected_nodes = [
+        document,
+        heading,
+        title,
+        paragraph,
+        body,
+        space,
+        unsupported,
+    ]
+    assert [id(node) for node in ir.walk(document)] == [
+        id(node) for node in expected_nodes
+    ]
+
+
+@pytest.mark.parametrize(
+    ("first_type", "second_type", "result_type"),
+    [
+        (ir.Space, ir.Space, ir.Space),
+        (ir.Space, ir.SoftBreak, ir.SoftBreak),
+        (ir.SoftBreak, ir.Space, ir.SoftBreak),
+        (ir.SoftBreak, ir.SoftBreak, ir.SoftBreak),
+    ],
+)
+def test_to_ir_whitespace_merge_covers_both_spans(first_type, second_type, result_type):
+    builder = ir_builder.IRBuilder(ir_builder.BuildContext("", Diagnostics()))
+
+    builder.add_inline(ir.Text("a", span=Span("<input>", 0, 1)))
+    builder.add_inline(first_type(span=Span("<input>", 1, 2)))
+    builder.add_inline(second_type(span=Span("<input>", 2, 3)))
+    builder.add_inline(ir.Text("b", span=Span("<input>", 3, 4)))
+
+    (paragraph,) = builder.finish()
+    whitespace = paragraph.content[1]
+    assert isinstance(whitespace, result_type)
+    assert whitespace.span == Span("<input>", 1, 3)
 
 
 def test_to_ir_environment_in_paragraph_splits_it(monkeypatch):

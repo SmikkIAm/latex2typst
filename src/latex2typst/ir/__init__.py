@@ -6,7 +6,8 @@ Only the nodes needed for sections exist so far; other features add theirs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass, field, fields
 
 from latex2typst.diagnostics import Span
 
@@ -67,3 +68,18 @@ class Document(Node):
 
 type Inline = Text | Space | SoftBreak | Unsupported
 type Block = Heading | Paragraph | Unsupported
+
+
+def walk(node: Node) -> Iterator[Node]:
+    """Yield a node and all IR nodes nested in its dataclass fields."""
+    yield node
+    for descriptor in fields(node):
+        yield from _walk_value(getattr(node, descriptor.name))
+
+
+def _walk_value(value: object) -> Iterator[Node]:
+    if isinstance(value, Node):
+        yield from walk(value)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            yield from _walk_value(child)
