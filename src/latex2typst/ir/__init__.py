@@ -43,6 +43,10 @@ class Heading(Node):
     level: int
     numbered: bool
     content: list[Inline]
+    label: str | None = field(default=None, kw_only=True)
+    """The key exactly as written in ``\\label{...}`` (e.g. ``"sec:intro"``).
+
+    Making it a valid Typst label is stage 3's job."""
 
 
 @dataclass

@@ -130,6 +130,18 @@ def test_to_ir_starred_heading_is_unnumbered():
     assert _to_ir(cmd).blocks == [ir.Heading(1, numbered=False, content=[])]
 
 
+def test_ir_heading_label_is_keyword_only_and_participates_in_equality():
+    heading = ir.Heading(1, numbered=True, content=[], label="intro")
+    unlabelled = ir.Heading(1, numbered=True, content=[])
+
+    with pytest.raises(TypeError):
+        ir.Heading(1, True, [], "intro")
+
+    assert heading.label == "intro"
+    assert unlabelled.label is None
+    assert heading != unlabelled
+
+
 def test_to_ir_unknown_command_is_unsupported_with_warning():
     diags = Diagnostics()
     source = r"\foo"
