@@ -222,3 +222,4 @@ __marimo__/
 # Example inputs 
 examples/*.tex
 examples/*.typ
+examples/
