@@ -6,6 +6,7 @@ from latex2typst import ir
 from latex2typst.diagnostics import Diagnostics
 from latex2typst.latex import LatexSyntaxError, parse
 from latex2typst.latex import ast as latex
+from latex2typst.to_ir import builder as ir_builder
 from latex2typst.to_ir import latex_to_ir
 from latex2typst.to_typst import ir_to_typst
 from latex2typst.typst import ast as typst
@@ -136,6 +137,77 @@ def test_to_ir_unknown_command_is_unsupported_with_warning():
         ir.Paragraph([ir.Unsupported(r"\foo", r"unknown command \foo")])
     ]
     assert [d.message for d in diags.items] == [r"command \foo is not supported yet"]
+
+
+def test_to_ir_registered_environment_handler(monkeypatch):
+    seen = []
+
+    def handler(env, builder):
+        seen.append(env.name)
+        builder.add_block(ir.Heading(1, numbered=False, content=[]))
+
+    monkeypatch.setitem(ir_builder.ENVIRONMENTS, "dummy", handler)
+    doc = _to_ir(latex.Environment("dummy"))
+
+    assert seen == ["dummy"]
+    assert doc.blocks == [ir.Heading(1, numbered=False, content=[])]
+
+
+def test_to_ir_unknown_environment_is_unsupported_with_warning():
+    diags = Diagnostics()
+    doc = latex_to_ir(latex.Document([], [latex.Environment("unknown")]), "", diags)
+
+    assert doc.blocks == [ir.Unsupported("", "unknown environment 'unknown'")]
+    assert [d.message for d in diags.items] == [
+        "environment 'unknown' is not supported yet"
+    ]
+
+
+def test_to_ir_blocks_returns_separate_paragraphs():
+    builder = ir_builder.IRBuilder(ir_builder.BuildContext("", Diagnostics()))
+
+    blocks = builder.blocks([latex.Text("A"), latex.ParBreak(), latex.Text("B")])
+
+    assert blocks == [ir.Paragraph([ir.Text("A")]), ir.Paragraph([ir.Text("B")])]
+
+
+@pytest.mark.parametrize("method_name", ["blocks", "inlines"])
+def test_to_ir_child_builders_share_diagnostics(method_name):
+    diags = Diagnostics()
+    builder = ir_builder.IRBuilder(ir_builder.BuildContext("", diags))
+
+    getattr(builder, method_name)([latex.Command("foo")])
+
+    assert builder.diags is diags
+    assert [d.message for d in diags.items] == [r"command \foo is not supported yet"]
+
+
+def test_to_ir_blocks_leave_parent_paragraph_open():
+    builder = ir_builder.IRBuilder(ir_builder.BuildContext("", Diagnostics()))
+
+    builder.add_inline(ir.Text("A "))
+    builder.blocks([latex.Text("child")])
+    builder.add_inline(ir.Text("B"))
+
+    assert builder.finish() == [ir.Paragraph([ir.Text("A B")])]
+
+
+def test_to_ir_environment_in_paragraph_splits_it(monkeypatch):
+    def handler(env, builder):
+        builder.add_block(ir.Unsupported("", "dummy"))
+
+    monkeypatch.setitem(ir_builder.ENVIRONMENTS, "dummy", handler)
+    doc = _to_ir(
+        latex.Text("A"),
+        latex.Environment("dummy"),
+        latex.Text("B"),
+    )
+
+    assert doc.blocks == [
+        ir.Paragraph([ir.Text("A")]),
+        ir.Unsupported("", "dummy"),
+        ir.Paragraph([ir.Text("B")]),
+    ]
 
 
 # -- 3. To Typst tree ----------------------------------------------------------

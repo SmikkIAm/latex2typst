@@ -1,13 +1,14 @@
 """Walk the LaTeX AST and build IR blocks.
 
-The builder knows nothing about individual commands: it dispatches each
-command to a handler from a feature module (``sections.py``, ...). Anything
-without a handler becomes ``Unsupported`` plus a warning.
+The builder knows nothing about individual commands or environments: it
+dispatches each to a handler from a feature module (``sections.py``, ...).
+Anything without a handler becomes ``Unsupported`` plus a warning.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from latex2typst import ir
 from latex2typst.diagnostics import Diagnostics
@@ -15,28 +16,43 @@ from latex2typst.latex import ast as latex
 from latex2typst.to_ir import sections, text
 
 type Handler = Callable[[latex.Command, IRBuilder], None]
+type EnvHandler = Callable[[latex.Environment, IRBuilder], None]
+
+
+@dataclass
+class BuildContext:
+    source: str
+    diags: Diagnostics
+
 
 COMMANDS: dict[str, Handler] = {
     **sections.COMMANDS,
 }
+ENVIRONMENTS: dict[str, EnvHandler] = {}
 
 
 def latex_to_ir(doc: latex.Document, source: str, diags: Diagnostics) -> ir.Document:
     for node in doc.preamble:
         if isinstance(node, (latex.Command, latex.Environment)):
             diags.warning(f"{_describe(node)} in the preamble is ignored", node.span)
-    builder = IRBuilder(source, diags)
+    builder = IRBuilder(BuildContext(source, diags))
     builder.walk(doc.body)
-    builder.flush()
-    return ir.Document(builder.blocks, span=doc.span)
+    return ir.Document(builder.finish(), span=doc.span)
 
 
 class IRBuilder:
-    def __init__(self, source: str, diags: Diagnostics) -> None:
-        self.source = source
-        self.diags = diags
-        self.blocks: list[ir.Block] = []
+    def __init__(self, context: BuildContext) -> None:
+        self.context = context
+        self._blocks: list[ir.Block] = []
         self._paragraph = text.ParagraphBuilder()
+
+    @property
+    def source(self) -> str:
+        return self.context.source
+
+    @property
+    def diags(self) -> Diagnostics:
+        return self.context.diags
 
     # -- walking -------------------------------------------------------------
 
@@ -57,17 +73,27 @@ class IRBuilder:
                 self.walk(children)
             case latex.Command(name=name) if name in COMMANDS:
                 COMMANDS[name](node, self)
+            case latex.Environment(name=name) if name in ENVIRONMENTS:
+                ENVIRONMENTS[name](node, self)
             case latex.Command() | latex.Environment():
                 self.unsupported(node)
             case _:
                 raise AssertionError(f"unhandled LaTeX node {node!r}")
 
+    def blocks(self, nodes: list[latex.Node]) -> list[ir.Block]:
+        """Convert nodes in an isolated block list, sharing build context."""
+        sub = self._child()
+        sub.walk(nodes)
+        return sub.finish()
+
     def inlines(self, nodes: list[latex.Node]) -> list[ir.Inline]:
         """Convert nodes that must produce inline content only (e.g. a title)."""
-        sub = IRBuilder(self.source, self.diags)
+        sub = self._child()
         sub.walk(nodes)
-        sub.flush()
-        return text.blocks_to_inlines(sub.blocks, self.diags)
+        return text.blocks_to_inlines(sub.finish(), self.diags)
+
+    def _child(self) -> IRBuilder:
+        return IRBuilder(self.context)
 
     def unsupported(self, node: latex.Command | latex.Environment) -> None:
         self.diags.warning(f"{_describe(node)} is not supported yet", node.span)
@@ -85,12 +111,17 @@ class IRBuilder:
 
     def add_block(self, block: ir.Block) -> None:
         self.flush()
-        self.blocks.append(block)
+        self._blocks.append(block)
 
     def flush(self) -> None:
         """End the current paragraph, if any."""
         if paragraph := self._paragraph.take():
-            self.blocks.append(paragraph)
+            self._blocks.append(paragraph)
+
+    def finish(self) -> list[ir.Block]:
+        """Flush and return the blocks built by this builder."""
+        self.flush()
+        return self._blocks
 
 
 def _describe(node: latex.Command | latex.Environment) -> str:
