@@ -46,7 +46,7 @@ flowchart TB
         specs["<b>specs</b><br/><small>argument signatures<br/>section: *[{ &nbsp; document: none<br/>unlisted command: no arguments<br/>latex_context(): LatexContextDb</small>"]
         converter["<b>_Converter</b><br/><small>pylatexenc nodes → LaTeX AST<br/>blank line → ParBreak<br/>&amp; → AlignTab<br/>split at \begin{document}<br/>math kept as delimiters + text</small>"]
         latexAst["<i>«record»</i><br/><b>LaTeX AST</b><br/><small>Document(preamble, body)<br/>Command(name, star, args), Environment<br/>Arg, Group, Text, AlignTab,<br/>ParBreak, Comment<br/>what was typed</small>"]
-        mathParser["<b>math parser</b> (WiP)<br/><small>recursive descent over math tokens<br/>scripts, \frac, \sqrt, \left … \right<br/>align / matrix rows at &amp; and \\</small>"]
+        mathParser["<b>math parser</b><br/><small>recursive descent over math tokens<br/>scripts, \frac, \sqrt, \left … \right<br/>align / matrix rows at &amp; and \\</small>"]
     end
 
     pylatexenc["<b>pylatexenc</b><br/><small>library: commands, arguments,<br/>groups, environments,<br/>comments, math regions</small>"]
@@ -57,7 +57,7 @@ flowchart TB
         builder["<b>IRBuilder</b><br/><small>Text → words, Space, SoftBreak<br/>ParBreak ends the paragraph<br/>Command → handler from COMMANDS<br/>no handler: Unsupported + warning</small>"]
         handler{{"<i>«interface»</i><br/><b>Handler</b><br/><small>COMMANDS: name → handler<br/>handler(cmd, builder)</small>"}}
         irSections["<b>sections</b><br/><small>section 1, subsection 2, subsubsection 3<br/>→ Heading(level, numbered = no star)<br/>[short title] dropped</small>"]
-        irPlanned["<b>styles, lists, tables, math, refs</b> (WiP)<br/><small>one handler module per feature</small>"]
+        irFeatures["<b>styles, lists, tables, math, refs</b><br/><small>one handler module per feature</small>"]
     end
 
     subgraph irPkg["<b>ir</b> (shared)"]
@@ -67,7 +67,7 @@ flowchart TB
 
     subgraph validatePkg["<b>validate</b> · stage 2b: whole-document checks"]
         direction TB
-        validator["<b>validate(ir, diags)</b> (WiP)<br/><small>runs on the finished IR<br/>\ref without \label, duplicate labels,<br/>heading levels that jump<br/>warnings only, IR unchanged</small>"]
+        validator["<b>validate(ir, diags)</b><br/><small>runs on the finished IR<br/>\ref without \label, duplicate labels,<br/>heading levels that jump<br/>warnings only, IR unchanged</small>"]
     end
 
     subgraph toTypst["<b>to_typst</b> · stage 3: syntax choices"]
@@ -75,7 +75,7 @@ flowchart TB
         irToTypst["<b>ir_to_typst</b><br/><small>dispatch on the IR node type<br/>numbering rule once, at the top<br/>after a heading: newline,<br/>otherwise: blank line</small>"]
         tySections["<b>sections</b><br/><small>any numbered heading:<br/>#set heading(numbering: #quot;1#quot;)<br/>Heading → = Title<br/>starred → #heading(numbering: none)[…]</small>"]
         tyText["<b>text</b><br/><small>Text, Space, SoftBreak → Typst nodes<br/>single line: line ends → spaces<br/>Unsupported → /* unsupported: … */</small>"]
-        tyPlanned["<b>styles, lists, tables, math, refs</b> (WiP)<br/><small>one module per feature</small>"]
+        tyFeatures["<b>styles, lists, tables, math, refs</b><br/><small>one module per feature</small>"]
     end
 
     subgraph typstPkg["<b>typst</b> · stage 4: print"]
@@ -114,7 +114,7 @@ flowchart TB
     latexToIr -->|"body nodes"| builder
     builder <-->|"Command, builder<br/>add_block / add_inline"| handler
     handler -.- irSections
-    handler -.- irPlanned
+    handler -.- irFeatures
     builder -->|"Heading, Paragraph,<br/>Unsupported"| irNodes
     transpile <-->|"2b · validate(ir, diags)"| validator
     irNodes -->|"IR"| validator
@@ -123,7 +123,7 @@ flowchart TB
     irToTypst <-->|"Heading<br/>Typst nodes"| tySections
     irToTypst <-->|"Paragraph, Unsupported<br/>Typst nodes"| tyText
     tySections <-->|"title, single line<br/>Typst inlines"| tyText
-    irToTypst <-->|"Styled, List, Table, Math, …"| tyPlanned
+    irToTypst <-->|"Styled, List, Table, Math, …"| tyFeatures
     tySections -->|"SetRule, Heading, FuncCall"| typstAst
     tyText -->|"Text, Space, Comment"| typstAst
     transpile <-->|"4 · print_typst(tree)<br/>text"| printer
@@ -143,18 +143,14 @@ flowchart TB
     validator ~~~ irToTypst
     %% Red = converting \section{Intro} into = Intro.
     linkStyle 0,2,4,5,6,7,10,11,12,13,14,16,19,20,21,23,25,27,28,29,35 stroke:#ef4444,stroke-width:2px
-    %% Grey = planned (WiP).
-    linkStyle 9,15,17,18,24,32 stroke:#525252,stroke-width:1px,color:#8a8a8a
 
     classDef external   fill:#161616,stroke:#d4d4d4,stroke-width:2px,color:#f5f5f5
     classDef datastore  fill:#3f3f3f,stroke:#d4d4d4,stroke-width:1.5px,color:#f5f5f5
     classDef component  fill:#262626,stroke:#737373,stroke-width:1px,color:#e5e5e5
     classDef iface      fill:#262626,stroke:#d4d4d4,stroke-width:1.5px,stroke-dasharray:5 3,color:#f5f5f5
-    classDef muted      fill:#1d1d1d,stroke:#484848,stroke-width:1px,color:#8a8a8a
     class user,pylatexenc,typstCompiler external
     class texFile,typFile datastore
-    class cli,transpile,result,parser,specs,converter,latexAst,latexToIr,builder,irSections,irNodes,irToTypst,tySections,tyText,typstAst,printer,escape,diagnostics,formatter component
-    class mathParser,validator,irPlanned,tyPlanned muted
+    class cli,transpile,result,parser,specs,converter,latexAst,latexToIr,builder,irSections,irNodes,irToTypst,tySections,tyText,typstAst,printer,escape,diagnostics,formatter,mathParser,validator,irFeatures,tyFeatures component
     class handler iface
     style entry     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
     style latex     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
