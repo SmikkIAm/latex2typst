@@ -150,6 +150,41 @@ def test_latex_walk_yields_every_node_in_tree():
     assert [id(n) for n in latex.walk(doc)] == [id(n) for n in expected]
 
 
+def test_latex_walk_yields_math_nodes():
+    base, sub, sup = latex.Text("x"), latex.Text("i"), latex.Text("2")
+    script = latex.Script(base, sub=[sub], sup=[sup])
+    left, right, inner = latex.Text("("), latex.Text(")"), latex.Text("a")
+    fenced = latex.Fenced(left, right, [inner])
+    first, second = latex.MathCell([script]), latex.MathCell([fenced])
+    row = latex.MathRow([first, second])
+    env = latex.MathEnvironment("align", rows=[row])
+    math = latex.Math(True, [env])
+
+    expected = [
+        *(math, env, row),
+        *(first, script, base, sub, sup),
+        *(second, fenced, left, right, inner),
+    ]
+    assert [id(n) for n in latex.walk(math)] == [id(n) for n in expected]
+
+
+def test_line_break_command_has_no_signature():
+    # pylatexenc would read "[0,1)" as an unclosed optional argument.
+    (env,) = parse(r"\begin{align}a \\ [0,1)\end{align}").body
+    assert env.children == [
+        latex.Text("a "),
+        latex.Command("\\"),
+        latex.Text(" [0,1)"),
+    ]
+
+
+@pytest.mark.parametrize("name", ["text", "mbox", "tag"])
+def test_parse_text_commands_used_in_math(name):
+    assert parse(rf"\{name}{{if x}}").body == [
+        latex.Command(name, args=[latex.Arg("required", [latex.Text("if x")])])
+    ]
+
+
 # -- 2. To IR ------------------------------------------------------------------
 
 
