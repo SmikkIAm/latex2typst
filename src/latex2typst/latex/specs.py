@@ -27,7 +27,7 @@ ENVIRONMENTS: dict[str, str] = {
 
 def latex_context() -> LatexContextDb:
     """The pylatexenc context built from the tables above.
-    
+
     ``&`` is the only "special", so that it gets its own node. ``~``, ``--`` and
     the like deliberately stay plain characters.
     """
