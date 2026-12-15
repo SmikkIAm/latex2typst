@@ -18,6 +18,21 @@ COMMANDS: dict[str, str] = {
     "section": "*[{",
     "subsection": "*[{",
     "subsubsection": "*[{",
+    # Text styles. Declarations (\bf, \itshape, \em) take no arguments.
+    "textbf": "{",
+    "textit": "{",
+    "emph": "{",
+    "underline": "{",
+    "texttt": "{",
+    "textsc": "{",
+    "sout": "{",
+    "textsuperscript": "{",
+    "textsubscript": "{",
+    # Labels, references and citations.
+    "label": "{",
+    "ref": "*{",
+    "eqref": "{",
+    "cite": "[[{",
 }
 
 ENVIRONMENTS: dict[str, str] = {
