@@ -6,7 +6,8 @@ The parser knows argument signatures (``specs.py``) but not meanings, so
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from dataclasses import dataclass, field, fields
 from typing import Literal
 
 from latex2typst.diagnostics import Span
@@ -61,6 +62,11 @@ class ParBreak(Node):
 
 
 @dataclass
+class AlignTab(Node):
+    """An unescaped ``&``, which separates cells in tables and aligned math."""
+
+
+@dataclass
 class Comment(Node):
     text: str
 
@@ -74,3 +80,18 @@ class Document(Node):
 
     preamble: list[Node]
     body: list[Node]
+
+
+def walk(node: Node) -> Iterator[Node]:
+    """Yield a node and all LaTeX nodes nested in its dataclass fields."""
+    yield node
+    for descriptor in fields(node):
+        yield from _walk_value(getattr(node, descriptor.name))
+
+
+def _walk_value(value: object) -> Iterator[Node]:
+    if isinstance(value, Node):
+        yield from walk(value)
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            yield from _walk_value(child)

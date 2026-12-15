@@ -65,6 +65,10 @@ class IRBuilder:
             case latex.Text(value=value):
                 for inline in text.split_text(value, node.span):
                     self.add_inline(inline)
+            case latex.AlignTab():
+                # Tables and aligned math split at these themselves; a stray one
+                # is kept as a plain character.
+                self.add_inline(ir.Text("&", span=node.span))
             case latex.ParBreak():
                 self.flush()
             case latex.Comment():

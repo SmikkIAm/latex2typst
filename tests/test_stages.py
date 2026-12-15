@@ -110,6 +110,46 @@ def test_parse_math_keeps_delimiters():
     ]
 
 
+def test_parse_ampersand_is_align_tab():
+    doc = parse("a & b&&c")
+    assert doc.body == [
+        latex.Text("a "),
+        latex.AlignTab(),
+        latex.Text(" b"),
+        latex.AlignTab(),
+        latex.AlignTab(),
+        latex.Text("c"),
+    ]
+    assert doc.body[1].span == Span("<input>", 2, 3)
+
+
+def test_parse_align_tab_inside_environment_and_math():
+    (env,) = parse(r"\begin{tabular}a&b\end{tabular}").body
+    assert env.children == [latex.Text("a"), latex.AlignTab(), latex.Text("b")]
+    assert latex.AlignTab() in parse(r"\[a&b\]").body
+
+
+def test_parse_escaped_ampersand_is_a_command():
+    assert parse(r"\&").body == [latex.Command("&")]
+
+
+def test_parse_ampersand_in_comment_stays_in_comment():
+    assert parse("%a & b").body == [latex.Comment("a & b")]
+
+
+def test_latex_walk_yields_every_node_in_tree():
+    title = latex.Text("T")
+    arg = latex.Arg("required", [title])
+    command = latex.Command("section", args=[arg])
+    cell = latex.AlignTab()
+    env = latex.Environment("tabular", children=[cell])
+    preamble = latex.Command("documentclass")
+    doc = latex.Document([preamble], [command, env])
+
+    expected = [doc, preamble, command, arg, title, env, cell]
+    assert [id(n) for n in latex.walk(doc)] == [id(n) for n in expected]
+
+
 # -- 2. To IR ------------------------------------------------------------------
 
 
@@ -150,6 +190,21 @@ def test_to_ir_unknown_command_is_unsupported_with_warning():
         ir.Paragraph([ir.Unsupported(r"\foo", r"unknown command \foo")])
     ]
     assert [d.message for d in diags.items] == [r"command \foo is not supported yet"]
+
+
+def test_to_ir_stray_align_tab_stays_text():
+    source = "a & b&c"
+    doc = latex_to_ir(parse(source), source, Diagnostics())
+
+    (paragraph,) = doc.blocks
+    assert paragraph.content == [
+        ir.Text("a"),
+        ir.Space(),
+        ir.Text("&"),
+        ir.Space(),
+        ir.Text("b&c"),
+    ]
+    assert paragraph.content[-1].span == Span("<input>", 4, 7)
 
 
 def test_to_ir_registered_environment_handler(monkeypatch):

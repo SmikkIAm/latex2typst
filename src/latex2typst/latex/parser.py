@@ -91,6 +91,8 @@ class _Converter:
                 return [ast.Environment(n.environmentname, args, children, span=span)]
             case lw.LatexMathNode():
                 return self._math(n)
+            case lw.LatexSpecialsNode(specials_chars="&"):
+                return [ast.AlignTab(span=self._span(n.pos, n.pos + n.len))]
         raise AssertionError(f"unhandled pylatexenc node {n!r}")
 
     # -- text --------------------------------------------------------------
