@@ -110,7 +110,7 @@ The converter never drops input silently: anything it cannot convert stays visib
 
 ## Testing
 
-Four test layers each catch a different kind of bug. The first two run today; golden and compile tests come next. CI runs `ruff` (format and lint) and `pytest` on every pull request to `main`.
+Four test layers each catch a different kind of bug, and all four run today. CI runs `ruff` (format and lint) and `pytest` on every pull request to `main`.
 
 | Layer | What it checks | Example |
 | --- | --- | --- |
@@ -118,6 +118,8 @@ Four test layers each catch a different kind of bug. The first two run today; go
 | End to end | the whole pipeline on short LaTeX strings | `\section[Short]{Long title}` → `= Long title` |
 | Golden (snapshot) | the whole pipeline on a corpus of `.tex` files against a reviewed expected `.typ` | one corpus file per feature, plus real papers |
 | Compile | every golden output compiles in Typst (via `typst-py`) without errors | catches escaping bugs a text comparison misses |
+
+The golden corpus is `tests/golden/`: each `.tex` file has a reviewed `.typ` next to it. To add a case, write the `.tex` and run `uv run python -m tests.update_golden <name>`. The same command, with no name for the whole corpus, rewrites the expected files after an intended change and prints the diff to review. The span test walks all three trees of every corpus file, so a new feature's golden file also checks its source positions.
 
 Pandoc's own LaTeX → Typst conversion (`pandoc -f latex -t typst`) serves as a baseline to compare against in the final report.
 
@@ -128,11 +130,11 @@ The full four-stage pipeline runs end to end for sections and plain paragraphs. 
 | Area | State |
 | --- | --- |
 | Pipeline, CLI, diagnostics | working: `latex2typst in.tex -o out.typ`, warnings as `file:line:col` |
-| Parsing (pylatexenc + adapter) | working; math parser not started |
+| Parsing (pylatexenc + adapter) | working, `&` is its own node (`AlignTab`); math parser not started |
 | Sections | done: three levels, numbered and starred, mixed numbering |
 | Paragraphs, escaping | done: Typst markup characters and line-start markers are escaped |
 | Text styles, references, lists, tables, math, citations | not started |
-| Tests | 38 unit and end-to-end tests; golden and compile tests not started |
+| Tests | all four layers and the span test run; the golden corpus covers sections, paragraphs, escaping and unsupported input |
 
 What the converter does today, on a sample report:
 

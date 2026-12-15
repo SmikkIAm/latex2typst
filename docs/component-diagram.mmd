@@ -44,8 +44,8 @@ flowchart TB
         direction TB
         parser["<b>parse(source, file)</b><br/><small>pylatexenc LatexWalker, strict<br/>parse error → LatexSyntaxError,<br/>at end of file: points at<br/>the construct left open</small>"]
         specs["<b>specs</b><br/><small>argument signatures<br/>section: *[{ &nbsp; document: none<br/>unlisted command: no arguments<br/>latex_context(): LatexContextDb</small>"]
-        converter["<b>_Converter</b><br/><small>pylatexenc nodes → LaTeX AST<br/>blank line → ParBreak<br/>split at \begin{document}<br/>math kept as delimiters + text</small>"]
-        latexAst["<i>«record»</i><br/><b>LaTeX AST</b><br/><small>Document(preamble, body)<br/>Command(name, star, args), Environment<br/>Arg, Group, Text, ParBreak, Comment<br/>what was typed</small>"]
+        converter["<b>_Converter</b><br/><small>pylatexenc nodes → LaTeX AST<br/>blank line → ParBreak<br/>&amp; → AlignTab<br/>split at \begin{document}<br/>math kept as delimiters + text</small>"]
+        latexAst["<i>«record»</i><br/><b>LaTeX AST</b><br/><small>Document(preamble, body)<br/>Command(name, star, args), Environment<br/>Arg, Group, Text, AlignTab,<br/>ParBreak, Comment<br/>what was typed</small>"]
         mathParser["<b>math parser</b> (WiP)<br/><small>recursive descent over math tokens<br/>scripts, \frac, \sqrt, \left … \right<br/>align / matrix rows at &amp; and \\</small>"]
     end
 
@@ -92,7 +92,7 @@ flowchart TB
     end
 
     typFile[("<b>.typ file</b><br/><small>readable Typst</small>")]
-    typstCompiler["<b>Typst compiler</b><br/><small>planned: compile tests<br/>via typst-py</small>"]
+    typstCompiler["<b>Typst compiler</b><br/><small>compile tests<br/>via typst-py</small>"]
 
     %% The order in which nodes, subgraphs and edges are declared is tuned to
     %% keep arrow crossings down (the layout uses it to break ties), so keep it
@@ -144,17 +144,17 @@ flowchart TB
     %% Red = converting \section{Intro} into = Intro.
     linkStyle 0,2,4,5,6,7,10,11,12,13,14,16,19,20,21,23,25,27,28,29,35 stroke:#ef4444,stroke-width:2px
     %% Grey = planned (WiP).
-    linkStyle 9,15,17,18,24,32,36 stroke:#525252,stroke-width:1px,color:#8a8a8a
+    linkStyle 9,15,17,18,24,32 stroke:#525252,stroke-width:1px,color:#8a8a8a
 
     classDef external   fill:#161616,stroke:#d4d4d4,stroke-width:2px,color:#f5f5f5
     classDef datastore  fill:#3f3f3f,stroke:#d4d4d4,stroke-width:1.5px,color:#f5f5f5
     classDef component  fill:#262626,stroke:#737373,stroke-width:1px,color:#e5e5e5
     classDef iface      fill:#262626,stroke:#d4d4d4,stroke-width:1.5px,stroke-dasharray:5 3,color:#f5f5f5
     classDef muted      fill:#1d1d1d,stroke:#484848,stroke-width:1px,color:#8a8a8a
-    class user,pylatexenc external
+    class user,pylatexenc,typstCompiler external
     class texFile,typFile datastore
     class cli,transpile,result,parser,specs,converter,latexAst,latexToIr,builder,irSections,irNodes,irToTypst,tySections,tyText,typstAst,printer,escape,diagnostics,formatter component
-    class mathParser,validator,irPlanned,tyPlanned,typstCompiler muted
+    class mathParser,validator,irPlanned,tyPlanned muted
     class handler iface
     style entry     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
     style latex     fill:#161616,stroke:#525252,stroke-width:1px,color:#e5e5e5
