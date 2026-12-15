@@ -71,6 +71,73 @@ class Comment(Node):
     text: str
 
 
+# -- Math ----------------------------------------------------------------------
+#
+# Inside math, ``Text`` is one letter, one operator or one number (``3.14``),
+# and spaces and comments are dropped. Commands stay generic: ``\frac{a}{b}`` is a
+# ``Command`` with two arguments and ``\alpha`` is a ``Command`` with none.
+
+
+@dataclass
+class Math(Node):
+    """``$...$`` and ``\\(...\\)``, or ``$$...$$`` and ``\\[...\\]`` if ``display``."""
+
+    display: bool
+    children: list[Node]
+
+
+@dataclass
+class MathCell(Node):
+    children: list[Node]
+
+
+@dataclass
+class MathRow(Node):
+    cells: list[MathCell]
+
+
+@dataclass
+class MathEnvironment(Node):
+    """A math environment, split into rows at ``\\\\`` and cells at ``&``.
+
+    Every environment inside math is one of these, even an unknown one. The name
+    keeps its star: ``align*``.
+    """
+
+    name: str
+    args: list[Arg] = field(default_factory=list)
+    rows: list[MathRow] = field(default_factory=list)
+
+
+@dataclass
+class Script(Node):
+    """A base with a subscript, a superscript or primes.
+
+    ``base`` is what TeX attaches the script to, so in ``(a+b)^2`` it is only
+    ``)``. It is ``None`` when nothing comes before the script. ``sub`` and
+    ``sup`` are ``None`` when absent, and empty for ``x^{}``.
+    """
+
+    base: Node | None
+    sub: list[Node] | None = None
+    sup: list[Node] | None = None
+    primes: int = 0
+    limits: bool | None = None
+    """True after ``\\limits``, False after ``\\nolimits``, otherwise None."""
+
+
+@dataclass
+class Fenced(Node):
+    """``\\left( ... \\right)``; the empty delimiter is ``Text(".")``."""
+
+    open: Node
+    close: Node
+    children: list[Node]
+
+
+# -- Document ------------------------------------------------------------------
+
+
 @dataclass
 class Document(Node):
     """``preamble`` is everything before ``\\begin{document}``.
