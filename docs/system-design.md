@@ -75,7 +75,7 @@ Inside math, pylatexenc returns flat characters and macros: `x^{2}_i` is just te
 
 ## Feature mapping
 
-Each in-scope feature has one row: the LaTeX input, the IR node it means, and the Typst output. A row counts as done when all three are implemented and the output compiles in Typst.
+Each in-scope feature has one row: the LaTeX input, the IR node it means, and the Typst output. The output of every row must compile in Typst.
 
 | Feature | LaTeX | IR | Typst |
 | --- | --- | --- | --- |
@@ -83,7 +83,7 @@ Each in-scope feature has one row: the LaTeX input, the IR node it means, and th
 | Starred section | `\section*{Intro}` | `Heading(1, unnumbered)` | `#heading(numbering: none)[Intro]` |
 | Label, reference | `\label{sec:a}`, `\ref{sec:a}`, `\eqref{eq:1}` | `label` on the node, `Ref` | `<sec:a>`, `@sec:a` |
 | Bold, italic | `\textbf{x}`, `\textit{x}`, `\emph{x}` | `Styled(bold / italic)` | `*x*`, `_x_` |
-| Other styles | `\underline`, `\texttt`, `\textsc`, `\sout`, `\textsuperscript` | `Styled(...)` | `#underline[x]`, `` `x` ``, `#smallcaps[x]`, `#strike[x]`, `#super[x]` |
+| Other styles | `\underline`, `\texttt`, `\textsc`, `\sout`, `\textsuperscript`, `\textsubscript` | `Styled(...)` | `#underline[x]`, `` `x` ``, `#smallcaps[x]`, `#strike[x]`, `#super[x]`, `#sub[x]` |
 | Bullet list | `itemize`, `\item` | `List(bullet)` | `- item` |
 | Numbered list | `enumerate` | `List(ordered)` | `+ item` |
 | Description list | `description`, `\item[Term]` | `ListItem(term)` | `/ Term: text` |
@@ -104,13 +104,13 @@ Two rules come from Typst's semantics, not LaTeX's. Typst headings are unnumbere
 The converter never drops input silently: anything it cannot convert stays visible in the output and is reported with its line in the `.tex` file.
 
 - **Source positions everywhere.** Every node in all three trees carries a span (file, start, end), so a warning raised in any stage points at the original line: `report.tex:12:1: warning: command \foo is not supported yet`.
-- **Unsupported constructs.** An unknown command or environment becomes an `Unsupported` node and is printed as a Typst comment, `/* unsupported: \foo */`, plus a warning. A planned `--strict` flag turns these warnings into errors.
+- **Unsupported constructs.** An unknown command or environment becomes an `Unsupported` node and is printed as a Typst comment, `/* unsupported: \foo */`, plus a warning. The `--strict` flag turns these warnings into errors.
 - **Ignored on purpose.** Preamble commands and layout settings are skipped with a warning, following the logical-not-visual goal.
 - **Syntax errors.** An unbalanced brace or a mismatched `\end` stops the conversion with an error. At the end of the file the error points at the construct left open, e.g. the `\section` whose `{` was never closed.
 
 ## Testing
 
-Four test layers each catch a different kind of bug, and all four run today. CI runs `ruff` (format and lint) and `pytest` on every pull request to `main`.
+Four test layers each catch a different kind of bug. CI runs `ruff` (format and lint) and `pytest` on every pull request to `main`.
 
 | Layer | What it checks | Example |
 | --- | --- | --- |
@@ -122,25 +122,3 @@ Four test layers each catch a different kind of bug, and all four run today. CI 
 The golden corpus is `tests/golden/`: each `.tex` file has a reviewed `.typ` next to it. To add a case, write the `.tex` and run `uv run python -m tests.update_golden <name>`. The same command, with no name for the whole corpus, rewrites the expected files after an intended change and prints the diff to review. The span test walks all three trees of every corpus file, so a new feature's golden file also checks its source positions.
 
 Pandoc's own LaTeX → Typst conversion (`pandoc -f latex -t typst`) serves as a baseline to compare against in the final report.
-
-## Current status
-
-The full four-stage pipeline runs end to end for sections and plain paragraphs. Every other feature plugs into this skeleton without changing it.
-
-| Area | State |
-| --- | --- |
-| Pipeline, CLI, diagnostics | working: `latex2typst in.tex -o out.typ`, warnings as `file:line:col` |
-| Parsing (pylatexenc + adapter) | working, `&` is its own node (`AlignTab`); math parser not started |
-| Sections | done: three levels, numbered and starred, mixed numbering |
-| Paragraphs, escaping | done: Typst markup characters and line-start markers are escaped |
-| Text styles, references, lists, tables, math, citations | not started |
-| Tests | all four layers and the span test run; the golden corpus covers sections, paragraphs, escaping and unsupported input |
-
-What the converter does today, on a sample report:
-
-| LaTeX input | Typst output |
-| --- | --- |
-| any numbered heading in the file | `#set heading(numbering: "1.")` once, at the top |
-| `\section{The Lighthouse Project}` | `= The Lighthouse Project` |
-| `\subsubsection*{Unexpected Findings}` | `#heading(level: 3, numbering: none)[Unexpected Findings]` |
-| `\foo{x}` (unknown) | `/* unsupported: \foo */x` + a warning with its line |
