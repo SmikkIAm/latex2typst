@@ -124,7 +124,7 @@ def test_parse_ampersand_is_align_tab():
 
 
 def test_parse_align_tab_inside_environment_and_math():
-    (env,) = parse(r"\begin{tabular}a&b\end{tabular}").body
+    (env,) = parse(r"\begin{tabular}{ll}a&b\end{tabular}").body
     assert env.children == [latex.Text("a"), latex.AlignTab(), latex.Text("b")]
     assert latex.AlignTab() in parse(r"\[a&b\]").body
 

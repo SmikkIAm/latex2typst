@@ -71,6 +71,8 @@ Each stage has one input tree and one output tree. Stages 1 and 2 know LaTeX but
 
 Inside math, pylatexenc returns flat characters and macros: `x^{2}_i` is just text. We write our own math parser, a recursive-descent parser over that token stream. It builds the expression tree: scripts and their bases, `\frac` and `\sqrt`, `\left … \right` pairs, matrix and `align` rows split at `&` and `\\`.
 
+A table's column spec, such as `{l|c|p{3cm}}`, is a small language of its own. `parse_columns` in `latex/columns.py` turns it into one `Column` per column (alignment, width, vertical rules) with repetitions like `*{3}{c}` expanded. Stage 2 calls it for the argument of `tabular` and for the second argument of `\multicolumn`, so it never reads the spec's letters itself.
+
 **Adding a feature touches one file per stage.** Stage 2 dispatches through a registry (command name → handler) and stage 3 on the IR node type, with one module per feature in each (`sections.py`, then `styles.py`, `lists.py`, `tables.py`, `math.py`, `refs.py`). A command with no handler becomes `Unsupported`.
 
 ## Feature mapping

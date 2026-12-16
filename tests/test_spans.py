@@ -22,7 +22,12 @@ SNIPPETS = {
     "empty": "",
     "math": r"$x$ \(y\) \[a & b\]",
     "single-token-argument": r"\section\foo",
-    "environment": "\\begin{tabular}a & b\\end{tabular}",
+    "list": "\\begin{itemize}[nosep]\\item a\\item[b] c\\end{itemize}",
+    "table": (
+        "\\begin{table}[ht]\\caption[S]{Long}\\begin{tabular}{l|p{3cm}}"
+        "\\hline a & b \\\\[2pt] \\multicolumn{2}{c}{x} \\\\"
+        "\\end{tabular}\\end{table}"
+    ),
 }
 
 CASES = [
