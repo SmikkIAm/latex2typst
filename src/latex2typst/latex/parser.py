@@ -16,16 +16,10 @@ from pylatexenc import latexwalker as lw
 
 from latex2typst.diagnostics import Span
 from latex2typst.latex import ast
+from latex2typst.latex.errors import LatexSyntaxError
 from latex2typst.latex.specs import latex_context
 
 _WS_RUN = re.compile(r"[ \t\n]+")
-
-
-class LatexSyntaxError(Exception):
-    def __init__(self, message: str, span: Span) -> None:
-        super().__init__(message)
-        self.message = message
-        self.span = span
 
 
 def parse(source: str, file: str = "<input>") -> ast.Document:
